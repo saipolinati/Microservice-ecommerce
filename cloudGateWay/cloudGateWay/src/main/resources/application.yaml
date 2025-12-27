@@ -1,0 +1,171 @@
+#server:
+#  port: 9090
+#logging:
+#  level:
+#    org.springframework.cloud.gateway: DEBUG
+#    io.github.resilience4j: DEBUG
+#
+#spring:
+#  application:
+#    name: API-GATEWAY
+#
+#  config:
+#    import: configserver:http://localhost:9621
+#
+#  cloud:
+#    gateway:
+#      routes:
+#        - id: ORDER-SERVICE
+#          uri: lb://ORDER-SERVICE
+#          predicates:
+#            - Path=/order/**
+#          filters:
+#            - name: CircuitBreaker
+#              args:
+#                name: ORDER-SERVICE-SB
+#                fallbackuri: forward:/orderServiceFallBack
+#
+#        - id: PRODUCT-SERVICE
+#          uri: lb://PRODUCT-SERVICE
+#          predicates:
+#            - Path=/product/**
+#          filters:
+#            - name: CircuitBreaker
+#              args:
+#                name: PRODUCT-SERVICE-SB
+#                fallbackuri: forward:/productServiceFallBack
+#
+#        - id: PAYMENT-SERVICE
+#          uri: lb://PAYMENT-SERVICE
+#          predicates:
+#            - Path=/payment/**
+#          filters:
+#            - name: CircuitBreaker
+#              args:
+#                name: PAYMENT-SERVICE-SB
+#                fallbackuri: forward:/paymentServiceFallBack
+#    httpclient:
+#      connect-timeout: 5000
+#      response-timeout: 15s
+#
+#resilience4j:
+#  circuitbreaker:
+#    instances:
+#      orderServiceCB:
+#        failure-rate-threshold: 50
+#        minimum-number-of-calls: 5
+#        sliding-window-size: 10
+#        wait-duration-in-open-state: 10s
+#        permitted-number-of-calls-in-half-open-state: 3
+#
+#      productServiceCB:
+#        failure-rate-threshold: 50
+#        sliding-window-size: 10
+#
+#      paymentServiceCB:
+#        failure-rate-threshold: 50
+#        sliding-window-size: 10
+#
+#  timelimiter:
+#    instances:
+#      orderServiceCB:
+#        timeout-duration: 15s   # 🔥 FIX
+#      productServiceCB:
+#        timeout-duration: 15s
+#      paymentServiceCB:
+#        timeout-duration: 15s
+server:
+  port: 9090
+
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    io.github.resilience4j: DEBUG
+
+spring:
+  application:
+    name: API-GATEWAY
+
+  config:
+#   import: configserver:http://localhost:9621
+    import: configserver:${CONFIG_SERVER_URL:http://host.docker.internal:9621}
+
+  cloud:
+    gateway:
+      httpclient:
+        connect-timeout: 5000
+        response-timeout: 10s
+
+      routes:
+        - id: ORDER-SERVICE
+          uri: lb://ORDER-SERVICE
+          predicates:
+            - Path=/order/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: orderServiceCB
+                fallbackUri: forward:/orderServiceFallBack
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 1
+                redis-rate-limiter.burstCapacity: 1
+
+        - id: PRODUCT-SERVICE
+          uri: lb://PRODUCT-SERVICE
+          predicates:
+            - Path=/product/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: productServiceCB
+                fallbackUri: forward:/productServiceFallBack
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 1
+                redis-rate-limiter.burstCapacity: 1
+
+        - id: PAYMENT-SERVICE
+          uri: lb://PAYMENT-SERVICE
+          predicates:
+            - Path=/payment/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: paymentServiceCB
+                fallbackUri: forward:/paymentServiceFallBack
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 1
+                redis-rate-limiter.burstCapacity: 1
+# 🔥 THIS IS THE MISSING PART 🔥
+resilience4j:
+  timelimiter:
+    instances:
+      orderServiceCB:
+        timeout-duration: 20s
+      productServiceCB:
+        timeout-duration: 20s
+      paymentServiceCB:
+        timeout-duration: 20s
+
+  circuitbreaker:
+    instances:
+      orderServiceCB:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+
+      productServiceCB:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+
+      paymentServiceCB:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
